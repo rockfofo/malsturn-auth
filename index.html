@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MALSTurn • Collegamento TV</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #090b10;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #111520;
+      border: 1px solid #1e293b;
+      border-radius: 20px;
+      padding: 28px 22px;
+      text-align: center;
+    }
+    h1 { margin: 0 0 10px; font-size: 22px; }
+    h1 span { color: #38bdf8; }
+    p { margin: 0 0 18px; color: #94a3b8; font-size: 14px; line-height: 1.5; }
+    .btn {
+      display: inline-block;
+      padding: 13px 20px;
+      border-radius: 12px;
+      background: #38bdf8;
+      color: #090b10;
+      font-weight: 800;
+      font-size: 15px;
+      text-decoration: none;
+    }
+    .err { color: #f87171; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>MAL<span>STurn</span></h1>
+    <p id="msg">Invio del login alla TV in corso...</p>
+    <div id="action"></div>
+  </div>
+  <script>
+    (function () {
+      var msg = document.getElementById('msg');
+      var action = document.getElementById('action');
+
+      function showError(text) {
+        msg.textContent = text;
+        msg.className = 'err';
+      }
+
+      function isPrivateIpv4(ip) {
+        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return false;
+        var p = ip.split('.').map(Number);
+        if (p.some(function (n) { return n < 0 || n > 255; })) return false;
+        return (
+          p[0] === 10 ||
+          (p[0] === 192 && p[1] === 168) ||
+          (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
+          ip === '127.0.0.1'
+        );
+      }
+
+      function decodeState(b64url) {
+        try {
+          var b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          return atob(b64);
+        } catch (e) {
+          return '';
+        }
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var code = params.get('code') || '';
+      var state = params.get('state') || '';
+      var err = params.get('error') || '';
+
+      if (err) {
+        showError('Accesso annullato su MyAnimeList.');
+        return;
+      }
+      if (!code || !state) {
+        showError('Apri questa pagina inquadrando il QR Code dalla TV.');
+        return;
+      }
+
+      // state format: base64url("ip|port|token|nonce")
+      var parts = decodeState(state).split('|');
+      var ip = parts[0] || '';
+      var port = parseInt(parts[1] || '', 10);
+      var token = parts[2] || '';
+
+      if (!isPrivateIpv4(ip) || !(port >= 1024 && port <= 65535) || token.length < 16) {
+        showError('Sessione non valida o scaduta. Riprova inquadrando il QR dalla TV.');
+        return;
+      }
+
+      var target =
+        'http://' + ip + ':' + port + '/callback' +
+        '?code=' + encodeURIComponent(code) +
+        '&state=' + encodeURIComponent(state) +
+        '&t=' + encodeURIComponent(token);
+
+      // Show manual button as fallback in case the browser pauses auto-redirect
+      var a = document.createElement('a');
+      a.className = 'btn';
+      a.href = target;
+      a.textContent = 'Completa accesso sulla TV';
+      action.appendChild(a);
+
+      // Redirect automatically to the Fire TV on local Wi-Fi
+      window.location.replace(target);
+    })();
+  </script>
+</body>
+</html>
